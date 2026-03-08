@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نظام حجز قاعة الصف التقني</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --primary:#2563eb;
+  --success:#16a34a;
+  --warning:#f59e0b;
+  --danger:#ef4444;
+  --bg:#f8fafc;
+  --white:#ffffff;
+  --border:#e2e8f0;
+  --radius:12px;
+  --shadow:0 4px 10px rgba(0,0,0,0.08);
+  font-family:'Tajawal',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);min-height:100vh;display:flex;flex-direction:column;}
+header{
+  background:var(--white);
+  padding:1rem 2rem;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  border-bottom:1px solid var(--border);
+}
+.logo{
+  font-weight:700;
+  font-size:1.4rem;
+  color:var(--primary);
+  text-align:center;
+}
+
+main{padding:1rem;max-width:1000px;margin:auto;width:100%;}
+.calendar{background:var(--white);padding:1rem; border-radius:var(--radius); box-shadow:var(--shadow);}
+.calendar-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;}
+.month-title{font-size:1.3rem;font-weight:700;text-align:center;margin:0.5rem 0;}
+.nav-btn{background:#f1f5f9;border:1px solid var(--border);padding:0.6rem 1rem;border-radius:var(--radius);cursor:pointer;min-width:80px; margin:2px;}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;}
+.day-name{text-align:center;font-weight:600;color:#64748b;font-size:0.9rem;}
+.day{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:var(--radius);cursor:pointer;font-weight:600;transition:0.2s;background:#f0fdf4;font-size:0.9rem;}
+.day:hover{transform:translateY(-2px);}
+.today{border:2px solid var(--primary);}
+.partial{background:#fffbeb;color:var(--warning);}
+.full{background:#fee2e2;color:var(--danger);}
+.legend{display:flex;gap:1rem;margin-top:1rem;font-size:0.85rem;flex-wrap:wrap;}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;margin-left:5px;}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,0.5);display:none;justify-content:center;align-items:center;padding:1rem;z-index:100;}
+.modal{background:white;padding:1rem;border-radius:var(--radius);width:100%;max-width:500px;max-height:90vh;overflow:auto;box-shadow:var(--shadow);}
+table{width:100%;border-collapse:collapse;margin-top:1rem;font-size:0.9rem;}
+th,td{padding:0.6rem;border-bottom:1px solid var(--border);text-align:right;}
+input{width:100%;padding:0.5rem;border:1px solid var(--border);border-radius:6px;font-size:0.9rem;}
+input:disabled{background:#f1f5f9;}
+.delete-btn{background:#fee2e2;color:var(--danger);border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:0.9rem;}
+.save-btn{margin-top:1rem;background:var(--primary);color:white;border:none;padding:0.8rem;border-radius:var(--radius);cursor:pointer;width:100%;font-size:1rem;}
+.toast{position:fixed;bottom:20px;left:20px;background:var(--primary);color:white;padding:0.6rem 1.2rem;border-radius:var(--radius);opacity:0;transform:translateY(20px);transition:0.3s;font-size:0.9rem;}
+.toast.show{opacity:1;transform:translateY(0);}
+@media(max-width:600px){
+  .calendar-grid{grid-template-columns:repeat(7,1fr);gap:4px;}
+  .day{font-size:0.8rem;}
+  th,td{font-size:0.8rem;}
+  .nav-btn{padding:0.5rem 0.8rem; min-width:60px;}
+  .month-title{font-size:1.1rem;}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<div class="logo">نظام حجز قاعة الصف التقني</div>
+</header>
+
+<main>
+<div class="calendar">
+<div class="calendar-header">
+<button class="nav-btn" onclick="changeMonth(-1)">السابق</button>
+<div class="month-title" id="monthTitle"></div>
+<button class="nav-btn" onclick="changeMonth(1)">التالي</button>
+</div>
+<div class="calendar-grid" id="calendarGrid"></div>
+<div class="legend">
+<div><span class="dot" style="background:#f0fdf4"></span> متاح</div>
+<div><span class="dot" style="background:#fffbeb"></span> محجوز جزئياً</div>
+<div><span class="dot" style="background:#fee2e2"></span> ممتلئ</div>
+</div>
+</div>
+</main>
+
+<div class="modal-bg" id="modalBg">
+<div class="modal">
+<h3 id="modalTitle"></h3>
+<table>
+<thead>
+<tr>
+<th>الحصة</th>
+<th>اسم المعلم و المادة </th>
+<th>الإجراء</th>
+</tr>
+</thead>
+<tbody id="bookingTable"></tbody>
+</table>
+
+<button class="save-btn" onclick="saveBookings()">حفظ</button>
+<button class="save-btn" style="background:#64748b; margin-top:8px;" onclick="closeModal()">إلغاء</button>
+
+</div>
+</div>
+
+<div class="toast" id="toast">تم الحفظ ✅</div>
+
+<script>
+const state={
+  date:new Date(),
+  bookings:JSON.parse(localStorage.getItem("bookings"))||{},
+  tempBookings:{},
+  currentKey:null
+};
+
+const months=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+const days=["أحد","إثنين","ثلاثاء","أربعاء","خميس","جمعة","سبت"];
+
+function renderCalendar(){
+  const grid=document.getElementById("calendarGrid");
+  grid.innerHTML="";
+  const year=state.date.getFullYear();
+  const month=state.date.getMonth();
+  document.getElementById("monthTitle").textContent=`${months[month]} ${year}`;
+
+  days.forEach(d=>{
+    const div=document.createElement("div");
+    div.className="day-name";
+    div.textContent=d;
+    grid.appendChild(div);
+  });
+
+  const firstDay=new Date(year,month,1).getDay();
+  const lastDate=new Date(year,month+1,0).getDate();
+  for(let i=0;i<firstDay;i++) grid.appendChild(document.createElement("div"));
+
+  for(let day=1;day<=lastDate;day++){
+    const div=document.createElement("div");
+    div.className="day";
+    div.textContent=day;
+
+    const key=`${year}-${month+1}-${day}`;
+    const status=getStatus(key);
+
+    if(status==="partial") div.classList.add("partial");
+    if(status==="full") div.classList.add("full");
+
+    const today=new Date();
+    const currentDay=new Date(year, month, day);
+
+    // الأيام الماضية مقفلة
+    if(currentDay < new Date(today.getFullYear(), today.getMonth(), today.getDate())){
+      div.style.background="#f1f5f9";
+      div.style.color="#94a3b8";
+      div.style.cursor="not-allowed";
+      div.onclick=null;
+    } 
+    // اليوم الحالي بعد الساعة 14:00
+    else if(currentDay.getTime() === new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() && today.getHours() >= 14){
+      div.style.background="#f1f5f9";
+      div.style.color="#94a3b8";
+      div.style.cursor="not-allowed";
+      div.onclick=null;
+    } 
+    else {
+      div.onclick=()=>openModal(key);
+    }
+
+    grid.appendChild(div);
+  }
+}
+
+function getStatus(key){
+  const day=state.bookings[key];
+  if(!day) return "available";
+  const count=Object.keys(day).length;
+  if(count===0) return "available";
+  if(count<8) return "partial";
+  return "full";
+}
+
+function openModal(key){
+  state.currentKey=key;
+  state.tempBookings={...state.bookings[key]};
+  document.getElementById("modalBg").style.display="flex";
+  document.getElementById("modalTitle").textContent=`حجوزات ${key}`;
+  const table=document.getElementById("bookingTable");
+  table.innerHTML="";
+  for(let i=1;i<=8;i++){
+    const tr=document.createElement("tr");
+    const td1=document.createElement("td");
+    td1.textContent="الحصة "+i;
+
+    const td2=document.createElement("td");
+    const input=document.createElement("input");
+    input.value=state.tempBookings?.[i]||"";
+    input.oninput=function(){
+      state.tempBookings[i]=this.value.trim();
+    };
+
+    const td3=document.createElement("td");
+    const del=document.createElement("button");
+    del.textContent="حذف";
+    del.className="delete-btn";
+    del.onclick=function(){
+      if(confirm("هل تريد إلغاء الحجز؟")){
+        delete state.tempBookings[i];
+        input.value="";
+      }
+    };
+
+    td3.appendChild(del);
+    td2.appendChild(input);
+    tr.appendChild(td1);
+    tr.appendChild(td2);
+    tr.appendChild(td3);
+    table.appendChild(tr);
+  }
+}
+
+function saveBookings(){
+  state.bookings[state.currentKey]={};
+  for(const key in state.tempBookings){
+    if(state.tempBookings[key])
+      state.bookings[state.currentKey][key]=state.tempBookings[key];
+  }
+  localStorage.setItem("bookings",JSON.stringify(state.bookings));
+  closeModal();
+  renderCalendar();
+  showToast();
+}
+
+function closeModal(){
+  document.getElementById("modalBg").style.display="none";
+}
+
+function changeMonth(step){
+  state.date.setMonth(state.date.getMonth()+step);
+  renderCalendar();
+}
+
+function resetData(){
+  localStorage.removeItem("bookings");
+  state.bookings={};
+  renderCalendar();
+}
+
+function showToast(msg="تم الحفظ ✅"){
+  const toast=document.getElementById("toast");
+  toast.textContent=msg;
+  toast.classList.add("show");
+  setTimeout(()=>toast.classList.remove("show"),2000);
+}
+
+renderCalendar();
+</script>
+
+</body>
+</html>
